@@ -1,0 +1,13 @@
+[package]
+name = "browser-tabs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+browser-storage = { path = "../browser-storage" }

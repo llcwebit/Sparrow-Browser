@@ -1,0 +1,86 @@
+name: Build & Release Sparrow Browser (Windows x64 & x86)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (x64 & x86 MSVC)
+        uses: dtolnay/rust-action@stable
+        with:
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+      - name: Prepare Authenticode signing certificate
+        shell: pwsh
+        run: |
+          if ("${{ secrets.WINDOWS_SIGN_PFX_BASE64 }}" -ne "") {
+            [IO.File]::WriteAllBytes("sign.pfx", [Convert]::FromBase64String("${{ secrets.WINDOWS_SIGN_PFX_BASE64 }}"))
+            echo "SIGN_PASS=${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}" >> $env:GITHUB_ENV
+          } else {
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Sparrow Browser, O=llcwebit" -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(3)
+            $pwd = ConvertTo-SecureString -String "sparrow-release" -Force -AsPlainText
+            Export-PfxCertificate -Cert $cert -FilePath "sign.pfx" -Password $pwd | Out-Null
+            echo "SIGN_PASS=sparrow-release" >> $env:GITHUB_ENV
+          }
+
+      - name: Build 64-bit & 32-bit Windows releases (unsigned + signed)
+        shell: pwsh
+        run: |
+          .\scripts\build-windows.ps1 -Arch all -SignPfxPath "sign.pfx" -SignPfxPassword $env:SIGN_PASS
+          Remove-Item -Force -ErrorAction SilentlyContinue "sign.pfx"
+
+      - name: Generate latest.json and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ver = (Get-Content VERSION -Raw).Trim()
+          $tag = if ("${{ github.ref_name }}" -match "^v") { "${{ github.ref_name }}" } else { "v$ver" }
+          $setupX64 = "dist\SparrowBrowser-Setup-x64.exe"
+          $hash = if (Test-Path $setupX64) { (Get-FileHash $setupX64 -Algorithm SHA256).Hash.ToLower() } else { (Get-FileHash "dist\SparrowBrowser-Portable-x64.zip" -Algorithm SHA256).Hash.ToLower() }
+          $manifest = @{
+            version = $ver
+            download_url = "https://github.com/${{ github.repository }}/releases/download/$tag/SparrowBrowser-Setup-x64.exe"
+            sha256 = $hash
+            release_notes = @{
+              uk = "Реліз Sparrow Browser $ver (Windows x64/x86, підписані та непідписані збірки)"
+              ru = "Релиз Sparrow Browser $ver (Windows x64/x86, подписанные и неподписанные сборки)"
+              en = "Sparrow Browser $ver release (Windows x64/x86, unsigned and signed builds)"
+            }
+            mandatory = $false
+          } | ConvertTo-Json -Depth 4
+          $manifest | Out-File -Encoding utf8 "dist\latest.json"
+          Get-FileHash dist\*.zip, dist\*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Out-File -Encoding utf8 "dist\SHA256SUMS.txt"
+
+          echo "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          echo "RELEASE_VER=$ver" >> $env:GITHUB_ENV
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Sparrow Browser v${{ env.RELEASE_VER }}
+          generate_release_notes: true
+          files: |
+            dist/SparrowBrowser-Setup-x64.exe
+            dist/SparrowBrowser-Setup-x86.exe
+            dist/SparrowBrowser-Portable-x64.zip
+            dist/SparrowBrowser-Portable-x86.zip
+            dist/SparrowBrowser-Setup-x64-signed.exe
+            dist/SparrowBrowser-Setup-x86-signed.exe
+            dist/SparrowBrowser-Portable-x64-signed.zip
+            dist/SparrowBrowser-Portable-x86-signed.zip
+            dist/latest.json
+            dist/SHA256SUMS.txt

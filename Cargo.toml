@@ -1,0 +1,56 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/browser-app",
+    "crates/browser-ui",
+    "crates/browser-tabs",
+    "crates/browser-engine",
+    "crates/browser-storage",
+    "crates/browser-web3",
+    "crates/browser-i18n",
+    "crates/browser-updater",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+authors = ["Sparrow Browser Contributors"]
+license = "MIT"
+repository = "https://github.com/llcwebit/Sparrow-Browser"
+
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.40", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+uuid = { version = "1.11", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+aes-gcm = "0.10"
+argon2 = "0.5"
+zeroize = { version = "1.8", features = ["derive"] }
+bip39 = "2.1"
+k256 = { version = "0.13", features = ["ecdsa"] }
+alloy-primitives = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+aho-corasick = "1.1"
+semver = "1.0"
+dirs = "5.0"
+url = "2.5"
+eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow"] }
+egui = "0.29"
+winit = "0.30"
+raw-window-handle = "0.6"
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

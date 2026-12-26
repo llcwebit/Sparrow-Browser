@@ -1,0 +1,30 @@
+[package]
+name = "browser-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "sparrow-browser"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+winit = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+dirs = { workspace = true }
+browser-i18n = { path = "../browser-i18n" }
+browser-tabs = { path = "../browser-tabs" }
+browser-storage = { path = "../browser-storage" }
+browser-web3 = { path = "../browser-web3" }
+browser-engine = { path = "../browser-engine" }
+browser-ui = { path = "../browser-ui" }
+browser-updater = { path = "../browser-updater" }
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winres = "0.1"
