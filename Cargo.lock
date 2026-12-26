@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "browser-app"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "anyhow",
  "browser-engine",
@@ -657,7 +657,7 @@ dependencies = [
 
 [[package]]
 name = "browser-engine"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "aho-corasick",
  "raw-window-handle",
@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "browser-i18n"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -682,7 +682,7 @@ dependencies = [
 
 [[package]]
 name = "browser-storage"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "chrono",
  "dirs",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "browser-tabs"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "browser-storage",
  "chrono",
@@ -708,7 +708,7 @@ dependencies = [
 
 [[package]]
 name = "browser-ui"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "browser-engine",
  "browser-i18n",
@@ -719,6 +719,7 @@ dependencies = [
  "chrono",
  "eframe",
  "egui",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tracing",
@@ -728,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "browser-updater"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "hex",
  "reqwest",
@@ -743,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "browser-web3"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "aes-gcm",
  "alloy-primitives",

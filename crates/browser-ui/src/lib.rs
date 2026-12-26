@@ -41,6 +41,8 @@ pub struct SparrowApp {
     pub available_update: Option<UpdateManifest>,
     pub update_status_msg: Option<String>,
     visuals_applied: bool,
+    hwnd_bound: bool,
+    last_bounds: Option<(i32, i32, i32, i32)>,
 }
 
 impl SparrowApp {
@@ -84,11 +86,12 @@ impl SparrowApp {
             tabs.open_tab("browser://newtab", true);
         }
 
-        let engine = BrowserEngine::new(EngineConfig {
+        let mut engine = BrowserEngine::new(EngineConfig {
             user_data_dir: StorageManager::resolve_user_data_dir(),
             gpu_compat_mode,
             incognito,
         });
+        engine.set_web3_inject_script(browser_web3::js_bridge::EIP1193_EIP6963_INJECT_JS.to_string());
 
         let web3 = Web3WalletManager::new(storage.clone());
         let omnibox_text = tabs
@@ -129,6 +132,8 @@ impl SparrowApp {
             available_update: None,
             update_status_msg: None,
             visuals_applied: false,
+            hwnd_bound: false,
+            last_bounds: None,
         }
     }
 
@@ -604,19 +609,30 @@ impl SparrowApp {
                 ui.set_height(34.0);
                 if Self::icon_button(ui, 30.0, self.i18n.t("nav.back"), icons::paint_back)
                     .clicked()
-                {}
+                {
+                    if let Some(id) = self.tabs.active_tab_id {
+                        self.engine.go_back(&id.to_string());
+                    }
+                }
                 if Self::icon_button(ui, 30.0, self.i18n.t("nav.forward"), icons::paint_forward)
                     .clicked()
-                {}
+                {
+                    if let Some(id) = self.tabs.active_tab_id {
+                        self.engine.go_forward(&id.to_string());
+                    }
+                }
                 if Self::icon_button(ui, 30.0, self.i18n.t("nav.reload"), icons::paint_reload)
                     .clicked()
                 {
-                    let u = self
-                        .tabs
-                        .active_tab()
-                        .map(|t| t.url.clone())
-                        .unwrap_or_else(|| "browser://newtab".into());
-                    self.navigate_active(&u);
+                    if let Some(t) = self.tabs.active_tab() {
+                        if t.url.starts_with("browser://") {
+                            let u = t.url.clone();
+                            self.navigate_active(&u);
+                        } else {
+                            let id = t.id.to_string();
+                            self.engine.reload(&id);
+                        }
+                    }
                 }
                 if Self::icon_button(ui, 30.0, self.i18n.t("nav.home"), icons::paint_home)
                     .clicked()
@@ -1137,11 +1153,44 @@ impl SparrowApp {
 }
 
 impl eframe::App for SparrowApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if !self.visuals_applied {
             apply_chrome_visuals(ctx);
             self.visuals_applied = true;
         }
+        if !self.hwnd_bound {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(wh) = frame.window_handle() {
+                if let RawWindowHandle::Win32(h) = wh.as_raw() {
+                    self.engine.set_parent_hwnd(h.hwnd.get());
+                    self.hwnd_bound = true;
+                }
+            }
+        }
+        self.engine.tick();
+        for ev in self.engine.drain_events() {
+            match ev {
+                browser_engine::EngineEvent::TitleChanged { tab_id, title } => {
+                    if let Some(t) = self.tabs.tabs.iter_mut().find(|t| t.id.to_string() == tab_id) {
+                        t.title = title;
+                    }
+                }
+                browser_engine::EngineEvent::UrlChanged { tab_id, url } => {
+                    let is_active = self.tabs.active_tab_id.map(|id| id.to_string()) == Some(tab_id.clone());
+                    if let Some(t) = self.tabs.tabs.iter_mut().find(|t| t.id.to_string() == tab_id) {
+                        t.url = url.clone();
+                    }
+                    if is_active && !self.omnibox_has_focus {
+                        self.omnibox_text = url;
+                    }
+                }
+                _ => {}
+            }
+        }
+        for hid in self.tabs.hibernated_queue.drain(..) {
+            self.engine.destroy_tab_controller(&hid.to_string());
+        }
+
         self.handle_shortcuts(ctx);
         if !self.incognito {
             self.tabs.flush_session_if_due(&self.storage);
@@ -1335,17 +1384,50 @@ impl eframe::App for SparrowApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(ChromeColors::PAGE_BG))
             .show(ctx, |ui| {
-                let active_url = self
-                    .tabs
-                    .active_tab()
+                let active_tab = self.tabs.active_tab().cloned();
+                let active_url = active_tab
+                    .as_ref()
                     .map(|t| t.url.clone())
                     .unwrap_or_else(|| "browser://newtab".to_string());
+                let overlay_open =
+                    self.show_onboarding || self.show_menu || self.pending_web3_request.is_some();
+
                 if active_url.starts_with("browser://") {
+                    self.engine.hide_all();
+                    self.last_bounds = None;
                     self.render_internal_page(ui, &active_url);
-                } else {
-                    ui.centered_and_justified(|ui| {
-                        ui.label(format!("WebView2: {}", active_url));
-                    });
+                } else if overlay_open {
+                    self.engine.hide_all();
+                    self.last_bounds = None;
+                } else if let Some(tab) = active_tab {
+                    let avail = ui.available_rect_before_wrap();
+                    let ppp = ctx.pixels_per_point();
+                    let bounds_tuple = (
+                        (avail.min.x * ppp).round() as i32,
+                        (avail.min.y * ppp).round() as i32,
+                        (avail.width() * ppp).round().max(1.0) as i32,
+                        (avail.height() * ppp).round().max(1.0) as i32,
+                    );
+                    let rect = EngineRect {
+                        x: bounds_tuple.0,
+                        y: bounds_tuple.1,
+                        width: bounds_tuple.2,
+                        height: bounds_tuple.3,
+                    };
+                    let tid = tab.id.to_string();
+                    if self.last_bounds != Some(bounds_tuple) {
+                        let _ = self.engine.create_or_show_tab(
+                            &tid,
+                            &tab.url,
+                            rect.clone(),
+                            tab.zoom_factor,
+                            tab.scroll_x,
+                            tab.scroll_y,
+                        );
+                        self.engine.update_bounds(&tid, rect);
+                        self.last_bounds = Some(bounds_tuple);
+                    }
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
                 }
             });
     }
