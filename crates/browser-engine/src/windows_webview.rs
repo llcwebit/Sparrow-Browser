@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    CreateCoreWebView2EnvironmentWithOptions, EventRegistrationToken, ICoreWebView2,
-    ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2EnvironmentOptions,
+    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2, ICoreWebView2Controller,
+    ICoreWebView2Environment, ICoreWebView2EnvironmentOptions,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
 };
 use webview2_com::{
@@ -14,7 +14,7 @@ use webview2_com::{
     NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
     WebMessageReceivedEventHandler, WebResourceRequestedEventHandler,
 };
-use windows::core::{Interface, HSTRING, PCWSTR, PWSTR};
+use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{BOOL, HWND, RECT};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 
@@ -297,7 +297,7 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = EventRegistrationToken::default();
+                let mut token = unsafe { std::mem::zeroed() };
                 let h = DocumentTitleChangedEventHandler::create(Box::new(move |sender, _| {
                     if let Some(wv) = sender {
                         let mut pw = PWSTR::null();
@@ -322,7 +322,7 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = EventRegistrationToken::default();
+                let mut token = unsafe { std::mem::zeroed() };
                 let h = SourceChangedEventHandler::create(Box::new(move |sender, _| {
                     if let Some(wv) = sender {
                         let mut pw = PWSTR::null();
@@ -347,7 +347,7 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = EventRegistrationToken::default();
+                let mut token = unsafe { std::mem::zeroed() };
                 let h = NavigationStartingEventHandler::create(Box::new(move |_, args| {
                     if let Some(a) = args {
                         let mut pw = PWSTR::null();
@@ -374,7 +374,7 @@ fn spawn_controller(
                 let tid = tab_id_owned.clone();
                 let sx = pending.as_ref().map(|p| p.scroll_x).unwrap_or(0.0);
                 let sy = pending.as_ref().map(|p| p.scroll_y).unwrap_or(0.0);
-                let mut token = EventRegistrationToken::default();
+                let mut token = unsafe { std::mem::zeroed() };
                 let h = NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
                     let success = args
                         .map(|a| {
@@ -408,7 +408,7 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = EventRegistrationToken::default();
+                let mut token = unsafe { std::mem::zeroed() };
                 let h = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
                     if let Some(a) = args {
                         let mut pw = PWSTR::null();
@@ -440,7 +440,7 @@ fn spawn_controller(
                 }
                 let ad = Arc::clone(&ad_cb);
                 let env_for_resp = env_cb.clone();
-                let mut token = EventRegistrationToken::default();
+                let mut token = unsafe { std::mem::zeroed() };
                 let h = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
                     if let Some(a) = args {
                         unsafe {
