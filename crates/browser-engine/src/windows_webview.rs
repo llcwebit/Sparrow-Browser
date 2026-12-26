@@ -3,12 +3,12 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2, ICoreWebView2Controller,
-    ICoreWebView2Environment, ICoreWebView2EnvironmentOptions,
+    CreateCoreWebView2EnvironmentWithOptions, EventRegistrationToken, ICoreWebView2,
+    ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2EnvironmentOptions,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
 };
 use webview2_com::{
-    pwstr::string_from_pcwstr, AddScriptToExecuteOnDocumentCreatedCompletedHandler,
+    take_pwstr, AddScriptToExecuteOnDocumentCreatedCompletedHandler,
     CoreWebView2EnvironmentOptions, CreateCoreWebView2ControllerCompletedHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, DocumentTitleChangedEventHandler,
     NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
@@ -297,13 +297,13 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = 0i64;
+                let mut token = EventRegistrationToken::default();
                 let h = DocumentTitleChangedEventHandler::create(Box::new(move |sender, _| {
                     if let Some(wv) = sender {
                         let mut pw = PWSTR::null();
                         unsafe {
                             if wv.DocumentTitle(&mut pw).is_ok() {
-                                let title = string_from_pcwstr(pw);
+                                let title = take_pwstr(pw);
                                 eq.lock().unwrap().push(EngineEvent::TitleChanged {
                                     tab_id: tid.clone(),
                                     title,
@@ -322,13 +322,13 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = 0i64;
+                let mut token = EventRegistrationToken::default();
                 let h = SourceChangedEventHandler::create(Box::new(move |sender, _| {
                     if let Some(wv) = sender {
                         let mut pw = PWSTR::null();
                         unsafe {
                             if wv.Source(&mut pw).is_ok() {
-                                let url = string_from_pcwstr(pw);
+                                let url = take_pwstr(pw);
                                 eq.lock().unwrap().push(EngineEvent::UrlChanged {
                                     tab_id: tid.clone(),
                                     url,
@@ -347,13 +347,13 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = 0i64;
+                let mut token = EventRegistrationToken::default();
                 let h = NavigationStartingEventHandler::create(Box::new(move |_, args| {
                     if let Some(a) = args {
                         let mut pw = PWSTR::null();
                         unsafe {
                             if a.Uri(&mut pw).is_ok() {
-                                let url = string_from_pcwstr(pw);
+                                let url = take_pwstr(pw);
                                 eq.lock().unwrap().push(EngineEvent::NavigationStarting {
                                     tab_id: tid.clone(),
                                     url,
@@ -374,10 +374,16 @@ fn spawn_controller(
                 let tid = tab_id_owned.clone();
                 let sx = pending.as_ref().map(|p| p.scroll_x).unwrap_or(0.0);
                 let sy = pending.as_ref().map(|p| p.scroll_y).unwrap_or(0.0);
-                let mut token = 0i64;
+                let mut token = EventRegistrationToken::default();
                 let h = NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
                     let success = args
-                        .map(|a| unsafe { a.IsSuccess().map(|b| b.as_bool()).unwrap_or(true) })
+                        .map(|a| {
+                            let mut ok = BOOL(0);
+                            unsafe {
+                                let _ = a.IsSuccess(&mut ok);
+                            }
+                            ok.as_bool()
+                        })
                         .unwrap_or(true);
                     eq.lock().unwrap().push(EngineEvent::NavigationCompleted {
                         tab_id: tid.clone(),
@@ -402,13 +408,13 @@ fn spawn_controller(
             {
                 let eq = Arc::clone(&eq_cb);
                 let tid = tab_id_owned.clone();
-                let mut token = 0i64;
+                let mut token = EventRegistrationToken::default();
                 let h = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
                     if let Some(a) = args {
                         let mut pw = PWSTR::null();
                         unsafe {
                             if a.TryGetWebMessageAsString(&mut pw).is_ok() {
-                                let raw_json = string_from_pcwstr(pw);
+                                let raw_json = take_pwstr(pw);
                                 eq.lock().unwrap().push(EngineEvent::Web3RpcMessage {
                                     tab_id: tid.clone(),
                                     raw_json,
@@ -434,14 +440,14 @@ fn spawn_controller(
                 }
                 let ad = Arc::clone(&ad_cb);
                 let env_for_resp = env_cb.clone();
-                let mut token = 0i64;
+                let mut token = EventRegistrationToken::default();
                 let h = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
                     if let Some(a) = args {
                         unsafe {
                             if let Ok(req) = a.Request() {
                                 let mut pw = PWSTR::null();
                                 if req.Uri(&mut pw).is_ok() {
-                                    let uri = string_from_pcwstr(pw);
+                                    let uri = take_pwstr(pw);
                                     if ad.lock().unwrap().should_block(&uri) {
                                         let reason = HSTRING::from("Blocked by Sparrow AdBlock");
                                         let headers = HSTRING::from("Content-Type: text/plain");
