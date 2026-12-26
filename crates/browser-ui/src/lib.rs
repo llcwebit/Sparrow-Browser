@@ -257,7 +257,7 @@ impl SparrowApp {
         resp.on_hover_text(tooltip)
     }
 
-    fn render_tab_strip_and_window_controls(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+    fn render_tab_strip_and_window_controls(&mut self, _ctx: &egui::Context, ui: &mut egui::Ui) {
         let strip_bg = if self.incognito {
             ChromeColors::TAB_STRIP_INCOGNITO
         } else {
@@ -507,72 +507,7 @@ impl SparrowApp {
                     self.sync_omnibox_from_active_tab();
                 }
 
-                // Draggable empty titlebar space + Window Controls on the right
-                let remaining = ui.available_width();
-                let controls_width = 138.0;
-                if remaining > controls_width {
-                    let drag_rect = ui
-                        .allocate_exact_size(
-                            Vec2::new(remaining - controls_width, 40.0),
-                            Sense::click_and_drag(),
-                        )
-                        .0;
-                    let drag_resp = ui.interact(
-                        drag_rect,
-                        ui.id().with("titlebar_drag"),
-                        Sense::click_and_drag(),
-                    );
-                    if drag_resp.drag_started() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                    }
-                    if drag_resp.double_clicked() {
-                        let is_max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_max));
-                    }
-                }
-
-                // Windows-style Minimize / Maximize / Close buttons
-                let (min_rect, min_resp) =
-                    ui.allocate_exact_size(Vec2::new(44.0, 40.0), Sense::click());
-                if min_resp.hovered() {
-                    ui.painter()
-                        .rect_filled(min_rect, Rounding::ZERO, ChromeColors::TAB_HOVER_BG);
-                }
-                icons::paint_minimize(ui.painter(), min_rect, ChromeColors::TEXT_PRIMARY);
-                if min_resp.clicked() {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                }
-
-                let (max_rect, max_resp) =
-                    ui.allocate_exact_size(Vec2::new(44.0, 40.0), Sense::click());
-                if max_resp.hovered() {
-                    ui.painter()
-                        .rect_filled(max_rect, Rounding::ZERO, ChromeColors::TAB_HOVER_BG);
-                }
-                icons::paint_maximize(ui.painter(), max_rect, ChromeColors::TEXT_PRIMARY);
-                if max_resp.clicked() {
-                    let is_max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!is_max));
-                }
-
-                let (cls_rect, cls_resp) =
-                    ui.allocate_exact_size(Vec2::new(46.0, 40.0), Sense::click());
-                if cls_resp.hovered() {
-                    ui.painter()
-                        .rect_filled(cls_rect, Rounding::ZERO, ChromeColors::CLOSE_HOVER_BG);
-                }
-                icons::paint_close(
-                    ui.painter(),
-                    cls_rect,
-                    if cls_resp.hovered() {
-                        Color32::WHITE
-                    } else {
-                        ChromeColors::TEXT_PRIMARY
-                    },
-                );
-                if cls_resp.clicked() {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                ui.add_space(8.0);
             });
         });
 
@@ -641,7 +576,7 @@ impl SparrowApp {
                 }
 
                 // Pill-shaped Chrome Omnibox
-                let right_icons_width = 118.0;
+                let right_icons_width = 124.0;
                 let pill_width = (ui.available_width() - right_icons_width).max(160.0);
                 let (pill_rect, _) =
                     ui.allocate_exact_size(Vec2::new(pill_width, 34.0), Sense::hover());
